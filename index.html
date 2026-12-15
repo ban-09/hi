@@ -57,7 +57,10 @@
         localStorage.setItem('gugu_current_round', rounds[0].id);
       }
     } catch(e) {}
-    if (window.adminLoggedIn) {
+    // 관리자 대시보드가 열려 있으면 데이터 도착 시점에 회차 드롭다운/목록을 다시 그린다.
+    // (adminLoggedIn은 let 변수라 window 속성이 아니므로 화면 상태로 판단한다)
+    const dash = document.getElementById('admin-dashboard');
+    if (dash && dash.style.display === 'block') {
       if (typeof renderRoundSelect === 'function') renderRoundSelect();
       if (typeof renderAdminDashboard === 'function') renderAdminDashboard();
     }
@@ -1062,6 +1065,7 @@ function defaultProducts() {
 let selectedProducts = {}; // { productId: { qty, optionId } } 또는 옵션 있는 상품: { productId: { options: { optId: qty } } }
 let deliveryType = 'parcel';
 let adminLoggedIn = false;
+window.adminLoggedIn = false;
 
 // ===================== NAV =====================
 function showPage(name) {
@@ -1482,8 +1486,10 @@ function adminLogin() {
   const pw = document.getElementById('admin-pw-input').value;
   if (pw === getAdminPw()) {
     adminLoggedIn = true;
+    window.adminLoggedIn = true;
     document.getElementById('admin-login-area').style.display = 'none';
     document.getElementById('admin-dashboard').style.display = 'block';
+    renderRoundSelect();
     renderAdminDashboard();
   } else {
     document.getElementById('admin-login-err').style.display = 'block';
@@ -1491,6 +1497,7 @@ function adminLogin() {
 }
 function adminLogout() {
   adminLoggedIn = false;
+  window.adminLoggedIn = false;
   document.getElementById('admin-login-area').style.display = 'block';
   document.getElementById('admin-dashboard').style.display = 'none';
   document.getElementById('admin-pw-input').value = '';
@@ -1510,35 +1517,97 @@ function switchAdminTab(name, el) {
 // ===================== ROUND MANAGEMENT =====================
 let currentFilter = 'all';
 let currentModalOrderNum = null;
+// 관리자 화면에서 보고 있는 회차. null이면 현재 회차(없으면 최신 회차)를 기본으로 본다.
+// '__all__'이면 전체 회차를 날짜순으로 본다. 신규 주문이 들어갈 현재 회차(localStorage)와는 별개다.
+const ALL_ROUNDS_VIEW = '__all__';
+let adminViewRoundId = null;
+let orderSortDir = 'desc'; // 'desc' 최신순 / 'asc' 오래된순
+
+function getAdminViewRoundId(rounds) {
+  rounds = rounds || getRounds();
+  if (adminViewRoundId === ALL_ROUNDS_VIEW) return ALL_ROUNDS_VIEW;
+  if (adminViewRoundId && rounds.find(r => r.id === adminViewRoundId)) return adminViewRoundId;
+  const rid = getCurrentRoundId();
+  if (rid && rounds.find(r => r.id === rid)) return rid;
+  return rounds.length ? rounds[0].id : ALL_ROUNDS_VIEW;
+}
+
+// 주문일시 문자열("2026. 12. 14. 오후 9:42:10" 등)을 정렬 가능한 값으로 변환
+function parseOrderDate(v) {
+  if (!v) return 0;
+  const m = String(v).match(/(\d{4})\D+(\d{1,2})\D+(\d{1,2})\.?\s*(오전|오후)?\s*(\d{1,2})?:?(\d{1,2})?:?(\d{1,2})?/);
+  if (m) {
+    let hour = parseInt(m[5] || '0', 10);
+    if (m[4] === '오후' && hour < 12) hour += 12;
+    if (m[4] === '오전' && hour === 12) hour = 0;
+    return new Date(+m[1], +m[2] - 1, +m[3], hour, +(m[6] || 0), +(m[7] || 0)).getTime();
+  }
+  const t = new Date(v).getTime();
+  return isNaN(t) ? 0 : t;
+}
+
+function sortOrdersByDate(list) {
+  const dir = orderSortDir === 'asc' ? 1 : -1;
+  return list.slice().sort((a, b) => dir * (parseOrderDate(a.createdAt) - parseOrderDate(b.createdAt)));
+}
+
+// 현재 보고 있는 범위(특정 회차 또는 전체)의 주문을 회차 정보와 함께 반환
+function getViewOrders() {
+  const rounds = getRounds();
+  const viewId = getAdminViewRoundId(rounds);
+  const list = [];
+  rounds.forEach(r => {
+    if (viewId !== ALL_ROUNDS_VIEW && r.id !== viewId) return;
+    (r.orders || []).forEach(o => list.push(Object.assign({}, o, { _roundId: r.id, _roundName: r.name })));
+  });
+  return sortOrdersByDate(list);
+}
+
+function toggleOrderSort() {
+  orderSortDir = orderSortDir === 'desc' ? 'asc' : 'desc';
+  renderOrdersTable();
+}
 
 function renderRoundSelect() {
   const rounds = getRounds();
-  const rid = getCurrentRoundId();
+  const viewId = getAdminViewRoundId(rounds);
   const sel = document.getElementById('round-select');
   if (!sel) return;
-  sel.innerHTML = '<option value="">회차를 선택하세요</option>' +
-    rounds.map(r => `<option value="${r.id}" ${r.id===rid?'selected':''}>${r.name} (${r.orders.length}건)</option>`).join('');
+  const totalCnt = rounds.reduce((s, r) => s + (r.orders || []).length, 0);
+  sel.innerHTML = `<option value="${ALL_ROUNDS_VIEW}" ${viewId===ALL_ROUNDS_VIEW?'selected':''}>전체 회차 (날짜순, ${totalCnt}건)</option>` +
+    rounds.map(r => `<option value="${r.id}" ${r.id===viewId?'selected':''}>${r.name} (${(r.orders||[]).length}건)</option>`).join('');
+  sel.value = viewId;
   updateRoundUI();
 }
 
 function selectRound(rid) {
-  setCurrentRoundId(rid);
+  adminViewRoundId = rid;
+  // 전체 보기는 보기 방식일 뿐, 신규 주문이 들어갈 현재 회차는 바꾸지 않는다
+  if (rid && rid !== ALL_ROUNDS_VIEW) setCurrentRoundId(rid);
   updateRoundUI();
-  if (rid) renderAdminDashboard();
+  renderAdminDashboard();
 }
 
 function updateRoundUI() {
-  const rid = getCurrentRoundId();
   const rounds = getRounds();
-  const r = rounds.find(x => x.id === rid);
+  const viewId = getAdminViewRoundId(rounds);
   const content = document.getElementById('round-content');
   const empty = document.getElementById('round-empty');
   const info = document.getElementById('round-info');
   if (!content || !empty) return;
+  const sortLabel = orderSortDir === 'desc' ? '주문일시 최신순' : '주문일시 오래된순';
+  if (viewId === ALL_ROUNDS_VIEW) {
+    const totalCnt = rounds.reduce((s, r) => s + (r.orders || []).length, 0);
+    content.style.display = 'block';
+    empty.style.display = 'none';
+    if (info) info.textContent = `전체 회차 주문 ${totalCnt}건  |  ${sortLabel}`;
+    return;
+  }
+  const r = rounds.find(x => x.id === viewId);
   if (r) {
     content.style.display = 'block';
     empty.style.display = 'none';
-    if (info) info.textContent = `생성일: ${r.createdAt}  |  주문 ${r.orders.length}건`;
+    if (info) info.textContent = `생성일: ${r.createdAt}  |  주문 ${(r.orders||[]).length}건  |  ${sortLabel}`;
   } else {
     content.style.display = 'none';
     empty.style.display = 'block';
@@ -1566,6 +1635,7 @@ function saveNewRound() {
   rounds.unshift({ id: rid, name: name, createdAt: new Date().toLocaleString('ko-KR'), orders: [] });
   saveRounds(rounds);
   setCurrentRoundId(rid);
+  adminViewRoundId = rid;
   document.getElementById('new-round-form').style.display = 'none';
   renderRoundSelect();
   // round-content 보이게
@@ -1585,14 +1655,15 @@ function createRound() {
 }
 
 function deleteRound() {
-  var rid = getCurrentRoundId();
-  if (!rid) { alert('삭제할 회차를 먼저 선택하세요.'); return; }
+  var rid = getAdminViewRoundId();
+  if (!rid || rid === ALL_ROUNDS_VIEW) { alert('삭제할 회차를 먼저 선택하세요.'); return; }
   var rounds = getRounds();
   var r = rounds.find(function(x) { return x.id === rid; });
   if (!r) return;
   var updated = rounds.filter(function(x) { return x.id !== rid; });
   saveRounds(updated);
   setCurrentRoundId(updated.length ? updated[0].id : '');
+  adminViewRoundId = updated.length ? updated[0].id : null;
   renderRoundSelect();
   var content = document.getElementById('round-content');
   var empty = document.getElementById('round-empty');
@@ -1644,10 +1715,20 @@ function getStatusLabel(o) {
   return '<span class="status-chip status-new">미입금</span>';
 }
 
+// 전체 회차에서 주문 찾기 (전체 보기에서도 상태 변경이 되도록)
+function findOrderInRounds(rounds, orderNum) {
+  for (const r of rounds) {
+    const o = (r.orders || []).find(x => x.orderNum === orderNum);
+    if (o) return { order: o, round: r };
+  }
+  return null;
+}
+
 function toggleStatus(orderNum, field) {
-  const orders = getOrders();
-  const o = orders.find(x => x.orderNum === orderNum);
-  if (!o) return;
+  const rounds = getRounds();
+  const found = findOrderInRounds(rounds, orderNum);
+  if (!found) return;
+  const o = found.order;
   // 상태 순환: 미입금 → 입금완료 → 포장완료 → 배송완료 → 미입금
   if (field === 'cycle') {
     if (o.statusDone)         { o.statusDone=false; o.statusPacking=false; o.paid=false; }
@@ -1659,13 +1740,13 @@ function toggleStatus(orderNum, field) {
     if (field === 'statusDone' && o.statusDone)    { o.paid=true; o.statusPacking=true; }
     if (field === 'statusPacking' && o.statusPacking) { o.paid=true; }
   }
-  saveOrders(orders);
+  saveRounds(rounds);
   renderAdminDashboard();
   if (currentModalOrderNum === orderNum) openOrderModal(orderNum);
 }
 
 function renderAdminDashboard() {
-  const orders = getOrders();
+  const orders = getViewOrders();
   const paidCnt   = orders.filter(o => o.paid).length;
   const unpaidCnt = orders.length - paidCnt;
   const totalRev  = orders.reduce((s,o) => s + o.total, 0);
@@ -1684,7 +1765,7 @@ function renderAdminDashboard() {
 }
 
 function renderProductCounter() {
-  const orders = getOrders();
+  const orders = getViewOrders();
   // 상품+옵션별 합산
   const map = {};
   orders.forEach(o => {
@@ -1709,20 +1790,20 @@ function renderProductCounter() {
 }
 
 function togglePaid(orderNum) {
-  const orders = getOrders();
-  const o = orders.find(x => x.orderNum === orderNum);
-  if (!o) return;
-  o.paid = !o.paid;
-  saveOrders(orders);
+  const rounds = getRounds();
+  const found = findOrderInRounds(rounds, orderNum);
+  if (!found) return;
+  found.order.paid = !found.order.paid;
+  saveRounds(rounds);
   renderAdminDashboard();
 }
 
 function saveMemo(orderNum, val) {
-  const orders = getOrders();
-  const o = orders.find(x => x.orderNum === orderNum);
-  if (!o) return;
-  o.adminMemo = val;
-  saveOrders(orders);
+  const rounds = getRounds();
+  const found = findOrderInRounds(rounds, orderNum);
+  if (!found) return;
+  found.order.adminMemo = val;
+  saveRounds(rounds);
 }
 
 function renderOrdersTable() {
@@ -1757,8 +1838,8 @@ function renderOrdersTable() {
     return;
   }
 
-  // ── 일반 주문 뷰 ──
-  let orders = getOrders();
+  // ── 일반 주문 뷰 (선택한 회차 또는 전체 회차, 주문일시순 정렬) ──
+  let orders = getViewOrders();
   if (currentFilter === 'paid')    orders = orders.filter(o => o.paid && !o.statusPacking && !o.statusDone);
   if (currentFilter === 'unpaid')  orders = orders.filter(o => !o.paid);
   if (currentFilter === 'packing') orders = orders.filter(o => o.statusPacking && !o.statusDone);
@@ -1791,8 +1872,10 @@ function renderOrdersTable() {
       : '';
 
     rows += '<tr style="' + (o.statusDone ? 'opacity:.6' : '') + '">';
-    rows += '<td style="text-align:center;padding:6px 4px"><input type="checkbox" class="bulk-chk" data-num="' + safeNum + '" style="width:15px;height:15px;accent-color:#1e2e42;cursor:pointer"></td>';
+    rows += '<td style="text-align:center;padding:6px 4px"><input type="checkbox" class="bulk-chk" data-num="' + safeNum + '" onchange="updateBulkCount()" style="width:15px;height:15px;accent-color:#1e2e42;cursor:pointer"></td>';
     rows += '<td style="text-align:center"><button class="btn-detail" data-num="' + safeNum + '" style="padding:5px 10px;border-radius:3px;border:1.5px solid #1e2e42;background:#1e2e42;color:#e8d8b0;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap">상세</button></td>';
+    rows += '<td style="font-size:11px;white-space:nowrap;color:#4a5e72">' + (o.createdAt || '') + '</td>';
+    rows += '<td style="white-space:nowrap"><span style="display:inline-block;padding:2px 8px;border-radius:12px;background:#fdf6e4;border:1px solid #d4b060;font-size:11px;font-weight:700;color:#7a5a10">' + (o._roundName || '') + '</span></td>';
     rows += '<td style="font-weight:700;font-size:13px;white-space:nowrap">' + o.name + repeatBadge + '<br><span style="font-weight:400;font-size:11px;color:#4a5e72">' + o.nick + '</span></td>';
     rows += '<td style="max-width:220px">' + itemTags + '</td>';
     rows += '<td style="font-weight:700;color:#0f1825;white-space:nowrap;font-size:14px">' + o.total.toLocaleString() + '원</td>';
@@ -1801,39 +1884,101 @@ function renderOrdersTable() {
     rows += '</tr>';
   });
 
+  var moveTargetOptions = getRounds().map(function(r) {
+    return '<option value="' + r.id + '">' + r.name + '</option>';
+  }).join('');
+  var sortBtnLabel = orderSortDir === 'desc' ? '주문일시 최신순 ↓' : '주문일시 오래된순 ↑';
+
   el.innerHTML =
     '<div style="display:flex;align-items:center;gap:6px;margin-bottom:8px;flex-wrap:wrap">' +
     '<label style="display:flex;align-items:center;gap:4px;font-size:12px;cursor:pointer;color:#4a5e72"><input type="checkbox" id="chk-all" style="width:14px;height:14px;accent-color:#1e2e42" onchange="bulkCheckAll(this.checked)"> 전체선택</label>' +
+    '<span id="bulk-count" style="font-size:12px;font-weight:700;color:#1e2e42">선택 0건</span>' +
+    '<button onclick="toggleOrderSort()" style="padding:4px 10px;font-size:11px;background:#fdf6e4;color:#7a5a10;border:1px solid #d4b060;border-radius:3px;cursor:pointer;font-weight:600">' + sortBtnLabel + '</button>' +
+    '<select id="bulk-move-target" style="padding:4px 8px;font-size:11px;border:1px solid #c8d0d8;border-radius:3px;background:#fff;color:#1e2e42;max-width:150px"><option value="">이동할 회차 선택</option>' + moveTargetOptions + '</select>' +
+    '<button onclick="bulkMoveOrders()" style="padding:4px 10px;font-size:11px;background:#1e2e42;color:#e8d8b0;border:1px solid #1e2e42;border-radius:3px;cursor:pointer;font-weight:700">선택 주문 회차 이동</button>' +
     '<button onclick="bulkSetStatus(&quot;paid&quot;)" style="padding:4px 10px;font-size:11px;background:#e6f5ee;color:#1a5c38;border:1px solid #94c8a8;border-radius:3px;cursor:pointer;font-weight:600">✅ 입금완료</button>' +
     '<button onclick="bulkSetStatus(&quot;packing&quot;)" style="padding:4px 10px;font-size:11px;background:#f0f6ff;color:#2a5080;border:1px solid #4a78b0;border-radius:3px;cursor:pointer;font-weight:600">📦 포장완료</button>' +
     '<button onclick="bulkSetStatus(&quot;done&quot;)" style="padding:4px 10px;font-size:11px;background:#e6eef8;color:#1a3e62;border:1px solid #1a3e62;border-radius:3px;cursor:pointer;font-weight:600">🚚 배송완료</button>' +
     '<button onclick="bulkSetStatus(&quot;reset&quot;)" style="padding:4px 10px;font-size:11px;background:#f4f6f8;color:#4a5e72;border:1px solid #c8d0d8;border-radius:3px;cursor:pointer">↩ 초기화</button>' +
     '<button onclick="bulkDelete()" style="padding:4px 10px;font-size:11px;background:#fff5f5;color:#7a1e1e;border:1px solid #e8c0c0;border-radius:3px;cursor:pointer;font-weight:600">🗑 선택삭제</button>' +
     '</div>' +
-    '<div class="order-table-wrap"><table class="order-table"><thead><tr><th style="width:30px"></th><th>상세</th><th>이름</th><th>주문목록</th><th>가격</th><th>상태</th><th>삭제</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+    '<div class="order-table-wrap"><table class="order-table"><thead><tr><th style="width:30px"></th><th>상세</th><th>주문일시</th><th>회차</th><th>이름</th><th>주문목록</th><th>가격</th><th>상태</th><th>삭제</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
 }
 
 function bulkCheckAll(checked) {
   document.querySelectorAll('.bulk-chk').forEach(c => c.checked = checked);
+  updateBulkCount();
 }
 
 function getCheckedNums() {
   return Array.from(document.querySelectorAll('.bulk-chk:checked')).map(c => c.getAttribute('data-num'));
 }
 
+function updateBulkCount() {
+  const el = document.getElementById('bulk-count');
+  if (el) el.textContent = '선택 ' + getCheckedNums().length + '건';
+  const all = document.querySelectorAll('.bulk-chk');
+  const chkAll = document.getElementById('chk-all');
+  if (chkAll && all.length) {
+    const checkedCnt = getCheckedNums().length;
+    chkAll.checked = checkedCnt === all.length;
+    chkAll.indeterminate = checkedCnt > 0 && checkedCnt < all.length;
+  }
+}
+
+// 체크한 주문들을 선택한 회차로 한 번에 이동
+function bulkMoveOrders() {
+  const nums = getCheckedNums();
+  if (!nums.length) { alert('먼저 이동할 주문을 체크해주세요.'); return; }
+  const targetSel = document.getElementById('bulk-move-target');
+  const targetId = targetSel ? targetSel.value : '';
+  if (!targetId) { alert('이동할 회차를 선택해주세요.'); return; }
+
+  const rounds = getRounds();
+  const target = rounds.find(r => r.id === targetId);
+  if (!target) { alert('대상 회차를 찾을 수 없습니다.'); return; }
+
+  const toMove = [];
+  let alreadyCnt = 0;
+  nums.forEach(num => {
+    const found = findOrderInRounds(rounds, num);
+    if (!found) return;
+    if (found.round.id === targetId) alreadyCnt++;
+    else toMove.push(found);
+  });
+  if (!toMove.length) {
+    alert('선택한 주문이 이미 모두 "' + target.name + '" 회차에 있습니다.');
+    return;
+  }
+  let msg = '선택한 ' + nums.length + '건 중 ' + toMove.length + '건을 "' + target.name + '" 회차로 이동하시겠습니까?';
+  if (alreadyCnt) msg += '\n(이미 해당 회차에 있는 ' + alreadyCnt + '건은 그대로 둡니다.)';
+  if (!confirm(msg)) return;
+
+  const movedOrders = toMove.map(f => f.order);
+  toMove.forEach(f => {
+    f.round.orders = (f.round.orders || []).filter(x => x.orderNum !== f.order.orderNum);
+  });
+  target.orders = sortOrdersByDate(movedOrders).concat(target.orders || []);
+  saveRounds(rounds);
+  renderRoundSelect();
+  renderAdminDashboard();
+  alert(toMove.length + '건을 "' + target.name + '" 회차로 이동했습니다.');
+}
+
 function bulkSetStatus(type) {
   const nums = getCheckedNums();
   if (!nums.length) { alert('먼저 주문을 선택해주세요.'); return; }
-  const orders = getOrders();
+  const rounds = getRounds();
   nums.forEach(num => {
-    const o = orders.find(x => x.orderNum === num);
-    if (!o) return;
+    const found = findOrderInRounds(rounds, num);
+    if (!found) return;
+    const o = found.order;
     if (type === 'paid')    { o.paid = true; o.statusPacking = false; o.statusDone = false; }
     if (type === 'packing') { o.paid = true; o.statusPacking = true; o.statusDone = false; }
     if (type === 'done')    { o.paid = true; o.statusPacking = true; o.statusDone = true; }
     if (type === 'reset')   { o.paid = false; o.statusPacking = false; o.statusDone = false; }
   });
-  saveOrders(orders);
+  saveRounds(rounds);
   renderAdminDashboard();
 }
 
@@ -1986,6 +2131,7 @@ function moveOrderToRound(orderNum, newRid) {
 
   // 현재 회차도 새 회차로 변경
   setCurrentRoundId(newRid);
+  adminViewRoundId = newRid;
   renderRoundSelect();
   renderAdminDashboard();
   closeModal();
@@ -1995,23 +2141,25 @@ function closeModal() { document.getElementById('order-modal').classList.remove(
 document.getElementById('order-modal').addEventListener('click', function(e) { if (e.target === this) closeModal(); });
 
 function clearAllOrders() {
-  const rid = getCurrentRoundId();
-  if (!rid) return;
+  const rid = getAdminViewRoundId();
+  if (!rid || rid === ALL_ROUNDS_VIEW) { alert('전체 보기에서는 삭제할 수 없습니다. 회차를 먼저 선택하세요.'); return; }
   const rounds = getRounds();
   const r = rounds.find(x => x.id === rid);
   if (!r) return;
-  saveOrders([]);
+  r.orders = [];
+  saveRounds(rounds);
   renderAdminDashboard();
   renderRoundSelect();
 }
 
 // ===================== EXCEL =====================
 function exportExcel() {
-  const orders = getOrders();
+  const orders = getViewOrders();
   if (!orders.length) { alert('내보낼 주문이 없습니다.'); return; }
   const dLabel = { parcel:'택배', jeju:'제주·도서산간', pickup:'현장수령' };
 
   const rows = orders.map(o => ({
+    '회차': o._roundName || '',
     '본명': o.name,
     '연락처': o.phone,
     '주소': o.delivery !== 'pickup' ? (o.addr1||'').trim() : '현장수령',
@@ -2031,10 +2179,11 @@ function exportExcel() {
 
   const wb = XLSX.utils.book_new();
   const ws = XLSX.utils.json_to_sheet(rows, {
-    header: ['본명','연락처','주소','상세주소','주문번호','주문일시','닉네임','배송방법','입금여부','주문상품','상품합계','배송비','최종금액','요청사항','비고(관리자)']
+    header: ['회차','본명','연락처','주소','상세주소','주문번호','주문일시','닉네임','배송방법','입금여부','주문상품','상품합계','배송비','최종금액','요청사항','비고(관리자)']
   });
 
   ws['!cols'] = [
+    {wch:10}, // 회차
     {wch:10}, // 본명
     {wch:16}, // 연락처
     {wch:24}, // 주소
@@ -2054,9 +2203,9 @@ function exportExcel() {
 
   XLSX.utils.book_append_sheet(wb, ws, '주문목록');
   const date = new Date().toLocaleDateString('ko-KR').replace(/\.\s*/g,'-').replace(/-$/,'');
-  const rid = getCurrentRoundId();
+  const rid = getAdminViewRoundId();
   const rounds = getRounds();
-  const rname = (rounds.find(x=>x.id===rid)||{}).name || '전체';
+  const rname = rid === ALL_ROUNDS_VIEW ? '전체회차' : ((rounds.find(x=>x.id===rid)||{}).name || '전체');
   XLSX.writeFile(wb, `공구주문_${rname}_${date}.xlsx`);
 }
 
