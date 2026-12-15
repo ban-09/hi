@@ -50,15 +50,19 @@
   onValue(ref(db, 'gugu_rounds'), (snapshot) => {
     const raw = snapshot.val();
     window.__FB_cache_raw_rounds = raw;
-    try {
-      const rounds = raw ? JSON.parse(raw) : [];
-      const rid = localStorage.getItem('gugu_current_round');
-      if ((!rid || !rounds.find(r=>r.id===rid)) && rounds.length > 0) {
-        localStorage.setItem('gugu_current_round', rounds[0].id);
-      }
-    } catch(e) {}
     // 관리자 대시보드가 열려 있으면 데이터 도착 시점에 회차 드롭다운/목록을 다시 그린다.
     // (adminLoggedIn은 let 변수라 window 속성이 아니므로 화면 상태로 판단한다)
+    const dash = document.getElementById('admin-dashboard');
+    if (dash && dash.style.display === 'block') {
+      if (typeof renderRoundSelect === 'function') renderRoundSelect();
+      if (typeof renderAdminDashboard === 'function') renderAdminDashboard();
+    }
+  });
+
+  // 신규 주문이 들어갈 현재 회차는 모든 기기가 공유하도록 Firebase에 저장한다.
+  // (예전에는 기기별 localStorage라, 지난 회차에 주문했던 고객의 새 주문이 옛 회차로 들어갔다)
+  onValue(ref(db, 'gugu_current_round'), (snapshot) => {
+    window.__FB_cache_current_round = snapshot.val() || '';
     const dash = document.getElementById('admin-dashboard');
     if (dash && dash.style.display === 'block') {
       if (typeof renderRoundSelect === 'function') renderRoundSelect();
@@ -965,10 +969,15 @@ function saveRounds(r) {
   _fbSetJson('gugu_rounds', r);
 }
 function getCurrentRoundId() {
-  return localStorage.getItem('gugu_current_round') || '';
+  // Firebase에 저장된 전역 현재 회차. 없거나 삭제된 회차면 가장 최근 회차.
+  const rounds = getRounds();
+  const gid = window.__FB_cache_current_round || '';
+  if (gid && rounds.find(r => r.id === gid)) return gid;
+  return rounds.length ? rounds[0].id : '';
 }
 function setCurrentRoundId(id) {
-  localStorage.setItem('gugu_current_round', id);
+  window.__FB_cache_current_round = id || '';
+  if (window.__FB_DB) window.__FB_set(window.__FB_ref(window.__FB_DB, 'gugu_current_round'), id || '');
 }
 
 function getOrders() {
@@ -1592,8 +1601,8 @@ function renderRoundSelect() {
 
 function selectRound(rid) {
   adminViewRoundId = rid;
-  // 전체 보기는 보기 방식일 뿐, 신규 주문이 들어갈 현재 회차는 바꾸지 않는다
-  if (rid && rid !== ALL_ROUNDS_VIEW) setCurrentRoundId(rid);
+  // 회차를 골라 보는 것은 보기 방식일 뿐, 신규 주문이 들어갈 현재 회차는 바꾸지 않는다.
+  // 현재 회차는 새 회차를 만들 때만 바뀐다.
   updateRoundUI();
   renderAdminDashboard();
 }
@@ -1610,14 +1619,16 @@ function updateRoundUI() {
     const totalCnt = rounds.reduce((s, r) => s + (r.orders || []).length, 0);
     content.style.display = 'block';
     empty.style.display = 'none';
-    if (info) info.textContent = `전체 회차 주문 ${totalCnt}건  |  ${sortLabel}`;
+    const cur = rounds.find(x => x.id === getCurrentRoundId());
+    if (info) info.textContent = `전체 회차 주문 ${totalCnt}건  |  ${sortLabel}  |  신규 주문 접수: ${cur ? cur.name : '-'}`;
     return;
   }
   const r = rounds.find(x => x.id === viewId);
   if (r) {
     content.style.display = 'block';
     empty.style.display = 'none';
-    if (info) info.textContent = `생성일: ${r.createdAt}  |  주문 ${(r.orders||[]).length}건  |  ${sortLabel}`;
+    const cur = rounds.find(x => x.id === getCurrentRoundId());
+    if (info) info.textContent = `생성일: ${r.createdAt}  |  주문 ${(r.orders||[]).length}건  |  ${sortLabel}  |  신규 주문 접수: ${cur ? cur.name : '-'}`;
   } else {
     content.style.display = 'none';
     empty.style.display = 'block';
@@ -1670,9 +1681,10 @@ function deleteRound() {
   var rounds = getRounds();
   var r = rounds.find(function(x) { return x.id === rid; });
   if (!r) return;
+  var wasCurrent = (getCurrentRoundId() === rid);
   var updated = rounds.filter(function(x) { return x.id !== rid; });
   saveRounds(updated);
-  setCurrentRoundId(updated.length ? updated[0].id : '');
+  if (wasCurrent) setCurrentRoundId(updated.length ? updated[0].id : '');
   adminViewRoundId = updated.length ? updated[0].id : null;
   renderRoundSelect();
   var content = document.getElementById('round-content');
@@ -1687,28 +1699,16 @@ function deleteRound() {
 
 // 주문 저장 시 현재 회차에 자동 저장
 function ensureCurrentRound() {
-  // 회차가 없으면 자동으로 1회차 생성
-  let rid = getCurrentRoundId();
   const rounds = getRounds();
-  // 저장된 회차 ID가 실제 회차 목록에 없으면 초기화
-  if (rid && !rounds.find(r => r.id === rid)) rid = '';
-  if (!rid) {
-    if (rounds.length === 0) {
-      rid = 'r' + Date.now();
-      const newRounds = [{ id: rid, name: '1회차', createdAt: new Date().toLocaleString('ko-KR'), orders: [] }];
-      saveRounds(newRounds);
-      setCurrentRoundId(rid);
-      // 관리자 화면 갱신
-      if (window.adminLoggedIn) {
-        if (typeof renderRoundSelect === 'function') renderRoundSelect();
-        if (typeof renderAdminDashboard === 'function') renderAdminDashboard();
-      }
-    } else {
-      rid = rounds[0].id;
-      setCurrentRoundId(rid);
-    }
+  if (rounds.length === 0) {
+    const rid = 'r' + Date.now();
+    saveRounds([{ id: rid, name: '1회차', createdAt: new Date().toLocaleString('ko-KR'), orders: [] }]);
+    setCurrentRoundId(rid);
+    return rid;
   }
-  return rid;
+  // 전역 현재 회차가 유효하면 그 회차, 아니면 가장 최근 회차로 접수한다.
+  // 고객 기기에 남은 옛 localStorage 값은 사용하지 않는다.
+  return getCurrentRoundId();
 }
 
 function setFilter(f, el) {
@@ -2139,9 +2139,7 @@ function moveOrderToRound(orderNum, newRid) {
   targetRound.orders.unshift(foundOrder);
   saveRounds(allRounds);
 
-  // 현재 회차도 새 회차로 변경
-  setCurrentRoundId(newRid);
-  adminViewRoundId = newRid;
+  // 주문 이동은 현재 회차(신규 주문 접수처)를 바꾸지 않는다
   renderRoundSelect();
   renderAdminDashboard();
   closeModal();
