@@ -1189,7 +1189,7 @@ function renderProducts() {
       <div class="c-name">${p.name}</div>
       ${p.desc ? `<div class="c-desc">${p.desc}</div>` : ''}
       <div class="c-price">${p.sale > 0 ? p.sale.toLocaleString() + '원' : '가격 미정'}</div>
-      ${p.memberSale ? `<div class="c-member">KBGM KBGM 협회원가 ${p.memberSale.toLocaleString()}원</div>` : ''}
+      ${p.memberSale ? `<div class="c-member">KBGM KBGM회원 ${p.memberSale.toLocaleString()}원</div>` : ''}
       ${isSel ? '<div class="c-badge">✓ 선택됨</div>' : ''}
     </div>`;
   }).join('');
@@ -1209,8 +1209,8 @@ function renderProducts() {
         <div class="product-options" onclick="event.stopPropagation()">
           <div class="options-label">💰 가격 선택</div>
           <div style="display:flex;gap:8px">
-            <button onclick="selectPriceType(${p.id},'general')" style="flex:1;padding:10px;border-radius:8px;border:1.5px solid ${(!sel.priceType||sel.priceType==='general')?'#c9a96e':'#24344a'};background:${(!sel.priceType||sel.priceType==='general')?'#24344a':'#0f1825'};color:#f3f0e8;font-weight:600;cursor:pointer">반앤뷰 단톡방가<br>${p.sale.toLocaleString()}원</button>
-            <button onclick="selectPriceType(${p.id},'member')" style="flex:1;padding:10px;border-radius:8px;border:1.5px solid ${sel.priceType==='member'?'#c9a96e':'#24344a'};background:${sel.priceType==='member'?'#24344a':'#0f1825'};color:#f3f0e8;font-weight:600;cursor:pointer">KBGM 협회원가<br>${p.memberSale.toLocaleString()}원</button>
+            <button onclick="selectPriceType(${p.id},'general')" style="flex:1;padding:10px;border-radius:8px;border:1.5px solid ${(!sel.priceType||sel.priceType==='general')?'#c9a96e':'#24344a'};background:${(!sel.priceType||sel.priceType==='general')?'#24344a':'#0f1825'};color:#f3f0e8;font-weight:600;cursor:pointer">반앤뷰 단톡방회원<br>${p.sale.toLocaleString()}원</button>
+            <button onclick="selectPriceType(${p.id},'member')" style="flex:1;padding:10px;border-radius:8px;border:1.5px solid ${sel.priceType==='member'?'#c9a96e':'#24344a'};background:${sel.priceType==='member'?'#24344a':'#0f1825'};color:#f3f0e8;font-weight:600;cursor:pointer">KBGM회원<br>${p.memberSale.toLocaleString()}원</button>
           </div>
         </div>` : ''}
         ${isSelected && hasOptions ? `
@@ -1240,7 +1240,7 @@ function renderProducts() {
       <div class="product-price-area">
         ${p.original ? `<div class="product-original">${p.original.toLocaleString()}원</div>` : ''}
         ${p.sale > 0 ? `<div class="product-sale">${p.sale.toLocaleString()}</div>` : '<div class="product-sale" style="color:#8a9eb2;font-size:13px">가격 미정</div>'}
-        ${p.memberSale ? `<div style="font-size:12px;color:#a8894e;font-weight:700;margin-top:2px">KBGM 협회원가 ${p.memberSale.toLocaleString()}원</div>` : ''}
+        ${p.memberSale ? `<div style="font-size:12px;color:#a8894e;font-weight:700;margin-top:2px">KBGM회원 ${p.memberSale.toLocaleString()}원</div>` : ''}
       </div>
     </div>`;
   el.innerHTML = `
@@ -1329,7 +1329,7 @@ function updateSummary() {
     if (sel.options) {
       return Object.entries(sel.options).filter(([,q])=>q>0).map(([optId, q]) => {
         const opt = p.options.find(o=>o.id===optId);
-        return `<span class="selected-product-tag">${p.name} [${opt?opt.name:''}]${sel.priceType==='member'?' KBGM 협회원가':''}${q>1?` x${q}`:''} <span class="tag-x" onclick="changeOptQty(${id},'${optId}',-999);renderProducts()">✕</span></span>`;
+        return `<span class="selected-product-tag">${p.name} [${opt?opt.name:''}]${sel.priceType==='member'?' KBGM회원':''}${q>1?` x${q}`:''} <span class="tag-x" onclick="changeOptQty(${id},'${optId}',-999);renderProducts()">✕</span></span>`;
       }).join('');
     }
     return `<span class="selected-product-tag">${p.name}${optLabel}${qty>1?` x${qty}`:''} <span class="tag-x" onclick="delete selectedProducts[${id}];renderProducts()">✕</span></span>`;
