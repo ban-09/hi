@@ -1184,7 +1184,7 @@ function renderProducts() {
     let off = ((i - carouselIdx) % n + n) % n; if (off > n / 2) off -= n;
     const img = carouselImg(p);
     const isSel = !!selectedProducts[p.id];
-    return `<div class="carousel-card" onclick="carouselGo(${i})" style="transform:translateX(${off * 152}px) translateZ(${-Math.abs(off) * 160}px) rotateY(${-off * 42}deg) scale(${off === 0 ? 1 : .86});opacity:${Math.abs(off) > 1 ? 0 : (off === 0 ? 1 : .55)};z-index:${10 - Math.abs(off)};pointer-events:${Math.abs(off) > 1 ? 'none' : 'auto'}">
+    return `<div class="carousel-card" onclick="${off===0?`toggleProduct(${p.id})`:`carouselGo(${i})`}" style="transform:translateX(${off * 152}px) translateZ(${-Math.abs(off) * 160}px) rotateY(${-off * 42}deg) scale(${off === 0 ? 1 : .86});opacity:${Math.abs(off) > 1 ? 0 : (off === 0 ? 1 : .55)};z-index:${10 - Math.abs(off)};pointer-events:${Math.abs(off) > 1 ? 'none' : 'auto'}">
       ${img ? `<img src="${img}" alt="">` : '<div style="font-size:52px">🛍️</div>'}
       <div class="c-name">${p.name}</div>
       ${p.desc ? `<div class="c-desc">${p.desc}</div>` : ''}
@@ -1246,7 +1246,7 @@ function renderProducts() {
   el.innerHTML = `
     <div class="carousel-wrap">
       <div class="carousel-title">이번 공구 상품</div>
-      <div class="carousel-sub">카드를 돌려 상품을 선택하세요</div>
+      <div class="carousel-sub">카드를 돌리고, 가운데 사진을 눌러 선택하세요</div>
       <div class="carousel-stage" ontouchstart="carouselTouchStart(event)" ontouchend="carouselTouchEnd(event,${n})">${cards}</div>
       <div class="carousel-nav">
         <button onclick="carouselMove(-1,${n})">‹</button>
