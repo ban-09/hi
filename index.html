@@ -1108,6 +1108,15 @@ function renderProducts() {
         ${p.desc ? `<div class="product-desc">${p.desc}</div>` : ''}
         ${p.limit ? `<div class="product-limit">⚠️ 인당 1개 구매 제한</div>` : ''}
 
+        ${isSelected && p.memberSale ? `
+        <div class="product-options" onclick="event.stopPropagation()">
+          <div class="options-label">💰 가격 선택</div>
+          <div style="display:flex;gap:8px">
+            <button onclick="selectPriceType(${p.id},'general')" style="flex:1;padding:10px;border-radius:8px;border:1.5px solid ${(!sel.priceType||sel.priceType==='general')?'#a8894e':'#d8dee6'};background:${(!sel.priceType||sel.priceType==='general')?'#f7f0e0':'#fff'};font-weight:600;cursor:pointer">일반가 ${p.sale.toLocaleString()}원</button>
+            <button onclick="selectPriceType(${p.id},'member')" style="flex:1;padding:10px;border-radius:8px;border:1.5px solid ${sel.priceType==='member'?'#a8894e':'#d8dee6'};background:${sel.priceType==='member'?'#f7f0e0':'#fff'};font-weight:600;cursor:pointer">협회원가 ${p.memberSale.toLocaleString()}원</button>
+          </div>
+        </div>` : ''}
+
         ${isSelected && hasOptions ? `
         <div class="product-options" onclick="event.stopPropagation()">
           <div class="options-label">🎨 옵션별 수량 선택</div>
@@ -1136,6 +1145,7 @@ function renderProducts() {
       <div class="product-price-area">
         ${p.original ? `<div class="product-original">${p.original.toLocaleString()}원</div>` : ''}
         ${p.sale > 0 ? `<div class="product-sale">${p.sale.toLocaleString()}</div>` : '<div class="product-sale" style="color:#8a9eb2;font-size:13px">가격 미정</div>'}
+        ${p.memberSale ? `<div style="font-size:12px;color:#a8894e;font-weight:700;margin-top:2px">협회원가 ${p.memberSale.toLocaleString()}원</div>` : ''}
       </div>
     </div>`;
   }).join('');
@@ -1148,9 +1158,9 @@ function toggleProduct(id) {
     const products = getProducts();
     const p = products.find(x => x.id == id);
     if (p && p.options && p.options.length > 0) {
-      selectedProducts[id] = { options: {} };
+      selectedProducts[id] = { options: {}, priceType: 'general' };
     } else {
-      selectedProducts[id] = { qty: 1, optionId: null };
+      selectedProducts[id] = { qty: 1, optionId: null, priceType: 'general' };
     }
   }
   renderProducts();
@@ -1160,6 +1170,11 @@ function selectOption(productId, optionId) {
   if (selectedProducts[productId]) {
     selectedProducts[productId].optionId = optionId;
   }
+  renderProducts();
+}
+
+function selectPriceType(productId, priceType) {
+  if (selectedProducts[productId]) selectedProducts[productId].priceType = priceType;
   renderProducts();
 }
 
@@ -1209,7 +1224,7 @@ function updateSummary() {
     if (sel.options) {
       return Object.entries(sel.options).filter(([,q])=>q>0).map(([optId, q]) => {
         const opt = p.options.find(o=>o.id===optId);
-        return `<span class="selected-product-tag">${p.name} [${opt?opt.name:''}]${q>1?` x${q}`:''} <span class="tag-x" onclick="changeOptQty(${id},'${optId}',-999);renderProducts()">✕</span></span>`;
+        return `<span class="selected-product-tag">${p.name} [${opt?opt.name:''}]${sel.priceType==='member'?' 협회원가':''}${q>1?` x${q}`:''} <span class="tag-x" onclick="changeOptQty(${id},'${optId}',-999);renderProducts()">✕</span></span>`;
       }).join('');
     }
     return `<span class="selected-product-tag">${p.name}${optLabel}${qty>1?` x${qty}`:''} <span class="tag-x" onclick="delete selectedProducts[${id}];renderProducts()">✕</span></span>`;
@@ -1218,8 +1233,8 @@ function updateSummary() {
   updateTotal();
 }
 
-function getProductPrice(p, optionId) {
-  let base = p.sale;
+function getProductPrice(p, optionId, priceType) {
+  let base = (priceType === 'member' && p.memberSale) ? p.memberSale : p.sale;
   if (p.options && p.options.length && optionId) {
     const opt = p.options.find(o => o.id === optionId);
     if (opt && opt.extraPrice) base += opt.extraPrice;
@@ -1242,10 +1257,10 @@ function updateTotal() {
     const sel = selectedProducts[id];
     if (sel.options) {
       Object.entries(sel.options).forEach(([optId, qty]) => {
-        sum += getProductPrice(p, optId) * qty;
+        sum += getProductPrice(p, optId, sel.priceType) * qty;
       });
     } else {
-      sum += getProductPrice(p, sel.optionId) * sel.qty;
+      sum += getProductPrice(p, sel.optionId, sel.priceType) * sel.qty;
     }
   });
   const fee = getDeliveryFee();
@@ -1370,16 +1385,16 @@ function submitOrder() {
       Object.entries(sel.options).forEach(([optId, qty]) => {
         if (qty > 0) {
           const opt = p.options.find(o => o.id === optId);
-          const unitPrice = getProductPrice(p, optId);
+          const unitPrice = getProductPrice(p, optId, sel.priceType);
           productTotal += unitPrice * qty;
-          orderedItems.push({ id: parseInt(id), name: p.name, desc: p.desc, price: unitPrice, qty, option: opt ? opt.name : '' });
+          orderedItems.push({ id: parseInt(id), name: p.name, desc: p.desc, price: unitPrice, qty, option: (opt ? opt.name : '') + (sel.priceType==='member' ? ' (협회원가)' : ''), priceType: sel.priceType || 'general' });
         }
       });
     } else {
       const opt = p.options && sel.optionId ? p.options.find(o => o.id === sel.optionId) : null;
-      const unitPrice = getProductPrice(p, sel.optionId);
+      const unitPrice = getProductPrice(p, sel.optionId, sel.priceType);
       productTotal += unitPrice * sel.qty;
-      orderedItems.push({ id: parseInt(id), name: p.name, desc: p.desc, price: unitPrice, qty: sel.qty, option: opt ? opt.name : '' });
+      orderedItems.push({ id: parseInt(id), name: p.name, desc: p.desc, price: unitPrice, qty: sel.qty, option: (opt ? opt.name : '') + (sel.priceType==='member' ? ' (협회원가)' : ''), priceType: sel.priceType || 'general' });
     }
   });
 
@@ -2253,6 +2268,7 @@ function renderEditorList() {
           <input class="full-col" type="text" placeholder="설명 (선택)" value="${esc(p.desc||'')}" onchange="updateEditorField(${i},'desc',this.value)">
           <input type="number" placeholder="정가 (0=표시안함)" value="${p.original||0}" onchange="updateEditorField(${i},'original',parseInt(this.value)||0)">
           <input type="number" placeholder="공구가 *" value="${p.sale||0}" onchange="updateEditorField(${i},'sale',parseInt(this.value)||0)">
+          <input type="number" placeholder="협회원가 (0=없음)" value="${p.memberSale||0}" onchange="updateEditorField(${i},'memberSale',parseInt(this.value)||0)">
           <select onchange="updateEditorField(${i},'limit',parseInt(this.value))">
             <option value="0" ${!p.limit?'selected':''}>수량 제한 없음</option>
             <option value="1" ${p.limit?'selected':''}>인당 1개 제한</option>
@@ -2305,7 +2321,8 @@ function moveProduct(idx, dir) {
     if (inputs[1]) p.desc = inputs[1].value.trim();
     if (inputs[2]) p.original = parseInt(inputs[2].value) || 0;
     if (inputs[3]) p.sale = parseInt(inputs[3].value) || 0;
-    if (inputs[4]) p.limit = parseInt(inputs[4].value) || 0;
+    if (inputs[4]) p.memberSale = parseInt(inputs[4].value) || 0;
+    if (inputs[5]) p.limit = parseInt(inputs[5].value) || 0;
   });
   const newIdx = idx + dir;
   if (newIdx < 0 || newIdx >= editorProducts.length) return;
@@ -2374,7 +2391,8 @@ function saveProducts() {
     if (inputs[1]) p.desc = inputs[1].value.trim();
     if (inputs[2]) p.original = parseInt(inputs[2].value) || 0;
     if (inputs[3]) p.sale = parseInt(inputs[3].value) || 0;
-    if (inputs[4]) p.limit = parseInt(inputs[4].value) || 0;
+    if (inputs[4]) p.memberSale = parseInt(inputs[4].value) || 0;
+    if (inputs[5]) p.limit = parseInt(inputs[5].value) || 0;
     if (!p.name) { alert(`${i+1}번째 상품의 상품명을 입력해주세요.`); valid = false; }
   });
   if (!valid) return;
