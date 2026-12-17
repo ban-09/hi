@@ -1,0 +1,45 @@
+<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>KBGM 임원 관리</title>
+<style>body{margin:0;background:#111;color:#eee;font-family:sans-serif}.w{max-width:560px;margin:auto;padding:18px}.t{letter-spacing:3px;color:#c9a96e;font-size:11px;text-align:center}h1{text-align:center;font-size:20px}.tabs{display:flex;gap:6px;flex-wrap:wrap}.tab{flex:1;text-align:center;padding:10px 2px;border:1px solid #c9a96e66;border-radius:999px;font-size:13px;cursor:pointer;background:none;color:#eee}.tab.on{background:#c9a96e;color:#111;font-weight:800}.card{background:#1c1c1c;border:1px solid #333;border-radius:12px;padding:14px;margin-top:12px}input,textarea,select{width:100%;padding:11px;margin:5px 0;border-radius:8px;border:1px solid #444;background:#161616;color:#eee;box-sizing:border-box}.btn{width:100%;padding:13px;border:0;border-radius:999px;background:linear-gradient(90deg,#b8945a,#e2c98f);font-weight:800;margin-top:8px;cursor:pointer}.row{border-bottom:1px solid #2a2a2a;padding:9px 0;font-size:14px}.gold{color:#c9a96e;font-weight:800}img.r{max-width:100%;border-radius:8px;margin-top:6px}</style></head><body><div class=w>
+<div class=t>케이뷰티글로벌마스터</div><h1>임원 관리</h1><div id=app>불러오는 중…</div></div>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script>
+firebase.initializeApp(firebaseConfig = {
+    apiKey: "AIzaSyBirz-PYlxKB6nTX9EggcEp41JBWXhzsng",
+    authDomain: "ban-order.firebaseapp.com",
+    databaseURL: "https://ban-order-default-rtdb.asia-southeast1.firebasedatabase.app",
+    projectId: "ban-order",
+    storageBucket: "ban-order.firebasestorage.app",
+    messagingSenderId: "447402072577",
+    appId: "1:447402072577:web:fc9e552e0ee407dabbfe00"
+  });
+const db=firebase.database(),auth=firebase.auth(),ADMIN="bnbmaster09@gmail.com";
+let user=null,role=null,tab="members",data={};
+const $=id=>document.getElementById(id),esc=s=>String(s||"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+auth.onAuthStateChanged(async u=>{user=u;if(!u)return login();if(u.email===ADMIN){role="admin";return load();}
+const r=await db.ref("gugu_exec_roles/"+u.uid).once("value");role=r.val();
+if(role!=="exec"){$("app").innerHTML='<div class=card>승인 대기 중이에요. 관리자 승인 후 들어갈 수 있어요.<br><button class=btn onclick="auth.signOut()">로그아웃</button></div>';return;}load();});
+function login(){$("app").innerHTML=`<div class=card><input id=em type=email placeholder="이메일"><input id=pw type=password placeholder="비밀번호"><input id=nm placeholder="이름 (처음 신청할 때)"><button class=btn onclick="doLogin()">로그인</button><button class=btn onclick="doSignup()">임원 신청하기</button></div>`;}
+async function doLogin(){try{await auth.signInWithEmailAndPassword($("em").value,$("pw").value);}catch(e){alert("로그인 실패: "+e.message);}}
+async function doSignup(){try{const c=await auth.createUserWithEmailAndPassword($("em").value,$("pw").value);await db.ref("gugu_exec_req/"+c.user.uid).set({name:$("nm").value,email:$("em").value,at:Date.now()});alert("신청 완료! 관리자 승인 후 이용할 수 있어요.");}catch(e){alert(e.message);}}
+function load(){["members","costs","vendors","meetings","req"].forEach(k=>db.ref("gugu_exec_"+k).on("value",s=>{data[k]=s.val()||{};render();}));}
+function tabs(){const T={members:"협회원",costs:"운영비",vendors:"구매처·영수증",meetings:"회의록"};if(role==="admin")T.req="임원 승인";
+return '<div class=tabs>'+Object.keys(T).map(k=>`<button class="tab ${tab===k?"on":""}" onclick="tab='${k}';render()">${T[k]}</button>`).join("")+'</div>';}
+function list(k){return Object.entries(data[k]||{}).sort((a,b)=>(b[1].at||0)-(a[1].at||0));}
+function render(){if(!user||!role)return;let h=tabs();
+if(tab==="members"){const m=list("members");h+=`<div class=card><span class=gold>협회원 ${m.length}명</span>`+m.map(([id,x])=>`<div class=row><b>${esc(x.name)}</b> ${esc(x.nick||"")}${role==="admin"?" · "+esc(x.phone||""):""}</div>`).join("")+"</div>";
+if(role==="admin")h+=`<div class=card><input id=mn placeholder="이름"><input id=mnick placeholder="상호명"><input id=mp placeholder="연락처"><button class=btn onclick="add('members',{name:mn.value,nick:mnick.value,phone:mp.value})">협회원 추가</button></div>`;}
+if(tab==="costs"){const c=list("costs");const sum=c.reduce((t,[,x])=>t+(+x.amount||0),0);h+=`<div class=card><span class=gold>사용 합계 ${sum.toLocaleString()}원</span>`+c.map(([id,x])=>`<div class=row>${esc(x.date)} ${esc(x.title)} <b>${(+x.amount||0).toLocaleString()}원</b> ${esc(x.memo||"")}</div>`).join("")+"</div>";
+h+=`<div class=card><input id=cd type=date><input id=ct placeholder="항목"><input id=ca type=number placeholder="사용금액"><input id=cm placeholder="메모"><button class=btn onclick="add('costs',{date:cd.value,title:ct.value,amount:+ca.value,memo:cm.value})">운영비 기록</button></div>`;}
+if(tab==="vendors"){const v=list("vendors");h+='<div class=card>'+v.map(([id,x])=>`<div class=row><b>${esc(x.name)}</b> ${esc(x.item||"")} ${x.amount?(+x.amount).toLocaleString()+"원":""} ${esc(x.memo||"")}${x.receipt?`<img class=r src="${x.receipt}">`:""}</div>`).join("")+"</div>";
+h+=`<div class=card><input id=vn placeholder="구매처"><input id=vi placeholder="구매 품목"><input id=va type=number placeholder="금액"><input id=vm placeholder="메모"><label>영수증 사진<input id=vr type=file accept="image/*"></label><button class=btn onclick="addVendor()">구매처·영수증 기록</button></div>`;}
+if(tab==="meetings"){const m=list("meetings");h+='<div class=card>'+m.map(([id,x])=>`<div class=row><b>${esc(x.date)} ${esc(x.title)}</b><br>${esc(x.body)}</div>`).join("")+"</div>";
+h+=`<div class=card><input id=md type=date><input id=mt placeholder="회의 제목"><textarea id=mb rows=5 placeholder="회의록"></textarea><button class=btn onclick="add('meetings',{date:md.value,title:mt.value,body:mb.value})">회의록 저장</button></div>`;}
+if(tab==="req"&&role==="admin"){const r=list("req");h+='<div class=card>'+(r.length?r.map(([uid,x])=>`<div class=row>${esc(x.name)} ${esc(x.email)} <button onclick="approve('${uid}')">승인</button></div>`).join(""):"대기 없음")+"</div>";}
+h+=`<button class=btn onclick="auth.signOut()">로그아웃</button>`;$("app").innerHTML=h;}
+async function add(k,obj){obj.at=Date.now();obj.by=user.email;await db.ref("gugu_exec_"+k).push(obj);}
+async function approve(uid){await db.ref("gugu_exec_roles/"+uid).set("exec");await db.ref("gugu_exec_req/"+uid).remove();alert("승인 완료");}
+function addVendor(){const f=$("vr").files[0];const save=r=>add("vendors",{name:vn.value,item:vi.value,amount:+va.value,memo:vm.value,receipt:r||""});
+if(!f)return save("");const img=new Image();img.onload=()=>{const c=document.createElement("canvas");const sc=Math.min(1,700/img.width);c.width=img.width*sc;c.height=img.height*sc;c.getContext("2d").drawImage(img,0,0,c.width,c.height);save(c.toDataURL("image/jpeg",.7));};img.src=URL.createObjectURL(f);}
+</script></body></html>
