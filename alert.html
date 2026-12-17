@@ -1,4 +1,7 @@
-<!DOCTYPE html><html lang=ko><head><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>KBGM 재수강 알림</title><link rel=manifest href="data:application/manifest+json,{%22name%22:%22KBGM 재수강 알림%22,%22short_name%22:%22재수강알림%22,%22start_url%22:%22.%22,%22display%22:%22standalone%22,%22background_color%22:%22%230f1825%22,%22theme_color%22:%22%230f1825%22}"><meta name=mobile-web-app-capable content=yes><script src='https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js'></script><script src='https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js'></script><script src='https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js'></script><style>body{background:#0f1825;color:#fff;font-family:sans-serif;padding:20px}input,button{padding:12px;border-radius:8px;margin:6px 0;width:100%;box-sizing:border-box}button{background:#c9a96e;border:0;font-weight:700}.card{background:#1a2636;padding:16px;border-radius:12px;margin:10px 0}</style></head><body><h2>KBGM 재수강 승인 알림</h2><div id=app></div><script>firebase.initializeApp(firebaseConfig = {
+<!DOCTYPE html><html lang=ko><head><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>KBGM 재수강 알림</title><link rel=manifest href="data:application/manifest+json,{%22name%22:%22KBGM 재수강 알림%22,%22short_name%22:%22재수강알림%22,%22start_url%22:%22.%22,%22display%22:%22standalone%22,%22background_color%22:%22%230f1825%22,%22theme_color%22:%22%230f1825%22}"><meta name=mobile-web-app-capable content=yes><meta name=apple-mobile-web-app-capable content=yes><meta name=apple-mobile-web-app-title content='재수강알림'><meta name=theme-color content='#0f1825'><script src='https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js'></script><script src='https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js'></script><script src='https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js'></script><style>body{background:#0f1825;color:#fff;font-family:sans-serif;padding:20px}input,button{padding:12px;border-radius:8px;margin:6px 0;width:100%;box-sizing:border-box}button{background:#c9a96e;border:0;font-weight:700}.card{background:#1a2636;padding:16px;border-radius:12px;margin:10px 0}</style></head><body><h2>KBGM 재수강 승인 알림</h2>
+<button id=installBtn style="background:#fff;color:#0f1825">📱 핸드폰 홈 화면에 버튼으로 추가</button>
+<div id=installHelp class=card style="display:none;line-height:1.7"></div>
+<div id=app></div><script>firebase.initializeApp(firebaseConfig = {
     apiKey: "AIzaSyBirz-PYlxKB6nTX9EggcEp41JBWXhzsng",
     authDomain: "ban-order.firebaseapp.com",
     databaseURL: "https://ban-order-default-rtdb.asia-southeast1.firebasedatabase.app",
@@ -15,4 +18,14 @@ db.ref('kbgm2_regs').on('value',function(snap){let v=snap.val()||{};let items=Ob
 list.innerHTML=items.length?items.map(function(r){return '<div class=card><b>'+r.name+'</b> 재수강 승인대기</div>';}).join(''):'<p>승인대기 없음</p>';
 items.forEach(function(r){if(!seen[r.id]){seen[r.id]=1;if(window.Notification&&Notification.permission==='granted')new Notification('재수강 승인대기: '+r.name);}});});});
 if(window.Notification)Notification.requestPermission();
+let deferredPrompt=null;
+window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();deferredPrompt=e;});
+document.getElementById('installBtn').onclick=async function(){
+  if(deferredPrompt){deferredPrompt.prompt();await deferredPrompt.userChoice;deferredPrompt=null;return;}
+  var ua=navigator.userAgent,help=document.getElementById('installHelp');help.style.display='block';
+  if(/iPhone|iPad|iPod/.test(ua)){help.innerHTML='<b>아이폰</b><br>1. 아래 <b>공유 버튼</b>을 눌러주세요.<br>2. <b>홈 화면에 추가</b>를 눌러주세요.<br>3. 오른쪽 위 <b>추가</b>를 누르면 홈 화면에 버튼이 생겨요.';}
+  else{help.innerHTML='<b>안드로이드</b><br>1. 오른쪽 위 <b>점 3개(⋮)</b>를 눌러주세요.<br>2. <b>홈 화면에 추가</b> 또는 <b>앱 설치</b>를 눌러주세요.<br>3. <b>추가/설치</b>를 누르면 홈 화면에 버튼이 생겨요.<br><br>카카오톡에서 열었다면 먼저 오른쪽 위 메뉴에서 <b>다른 브라우저로 열기</b>를 눌러주세요.';}
+  help.scrollIntoView({behavior:'smooth'});
+};
+if(window.matchMedia('(display-mode: standalone)').matches||navigator.standalone){document.getElementById('installBtn').style.display='none';}
 </script></body></html>
