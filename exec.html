@@ -17,7 +17,7 @@ firebase.initializeApp(firebaseConfig = {
 const db=firebase.database(),auth=firebase.auth(),ADMIN="bnbmaster09@gmail.com";
 let user=null,role=null,tab="members",data={};
 const $=id=>document.getElementById(id),esc=s=>String(s||"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-setTimeout(()=>{if(!user)login();},2500);auth.onAuthStateChanged(async u=>{user=u;if(!u)return login();if(u.email===ADMIN){role="admin";return load();}
+login();auth.onAuthStateChanged(async u=>{user=u;if(!u)return login();if(u.email===ADMIN){role="admin";return load();}
 const r=await db.ref("gugu_exec_roles/"+u.uid).once("value");role=r.val();
 if(role!=="exec"){$("app").innerHTML='<div class=card>승인 대기 중이에요. 관리자 승인 후 들어갈 수 있어요.<br><button class=btn onclick="auth.signOut()">로그아웃</button></div>';return;}load();});
 function login(){$("app").innerHTML=`<div class=card><input id=em type=email placeholder="이메일"><input id=pw type=password placeholder="비밀번호"><input id=nm placeholder="이름 (처음 신청할 때)"><button class=btn onclick="doLogin()">로그인</button><button class=btn onclick="doSignup()">임원 신청하기</button></div>`;}
