@@ -519,7 +519,7 @@ function calcPrice(){if(!selected||!memberType)return 0;var b=memberType==="kaka
    if(sem&&sem.prices&&sem.prices[t]!=null){var base=t==="kakao_retake"?100000:sem.prices[t];if(ov.querySelector("#er-dip").checked&&(t==="association"||t==="kakao_retake"))base+=dipPrice;ov.querySelector("#er-price").value=base;}
    ov.querySelector("#er-retake").checked=(t==="kakao_retake");
  };
- ov.querySelector("#er-retake").onchange=function(){if(!ov.querySelector("#er-retake").checked&&ov.querySelector("#er-type").value==="kakao_retake"){var p=parseInt(String(ov.querySelector("#er-price").value).replace(/[^0-9]/g,""),10);if(isNaN(p)||p>=100000)ov.querySelector("#er-price").value=70000;}};
+ ov.querySelector("#er-retake").onchange=function(){if(ov.querySelector("#er-type").value==="kakao_retake"){ov.querySelector("#er-price").value=ov.querySelector("#er-retake").checked?100000:70000;}};
  ov.querySelector("#er-save").onclick=function(){
    var name=ov.querySelector("#er-name").value.trim();
    var phone=ov.querySelector("#er-phone").value.trim();
@@ -529,7 +529,7 @@ function calcPrice(){if(!selected||!memberType)return 0;var b=memberType==="kaka
    if(isNaN(price)){alert("금액을 숫자로 입력해주세요");return;}
    var semId=ov.querySelector("#er-sem").value;
    var sem=seminars.find(function(s){return String(s.id)===String(semId);});
-   var updated=Object.assign({},r,{name:name,engName:ov.querySelector("#er-eng").value.trim(),phone:phone,nickname:ov.querySelector("#er-nick").value.trim(),seminarId:sem?sem.id:r.seminarId,memberType:ov.querySelector("#er-type").value,totalPrice:price,diploma:ov.querySelector("#er-dip").checked,paymentConfirmed:ov.querySelector("#er-pay").checked,retakePending:ov.querySelector("#er-type").value==="kakao_retake"?ov.querySelector("#er-retake").checked:false});
+   var updated=Object.assign({},r,{name:name,engName:ov.querySelector("#er-eng").value.trim(),phone:phone,nickname:ov.querySelector("#er-nick").value.trim(),seminarId:sem?sem.id:r.seminarId,memberType:ov.querySelector("#er-type").value,totalPrice:price,diploma:ov.querySelector("#er-dip").checked,paymentConfirmed:ov.querySelector("#er-pay").checked,retakePending:ov.querySelector("#er-type").value==="kakao_retake"?ov.querySelector("#er-retake").checked:false});if(updated.memberType==="kakao_retake")updated.totalPrice=updated.retakePending?100000:70000;
    if((name!==oldName||phone!==oldPhone)&&updated.assocId)updated.assocId=null;
    setRegs(function(p){return p.map(function(x){return x.id===r.id?updated:x;});});
    var oldHash=kbgmHash(oldName,String(oldPhone).replace(/[^0-9]/g,"").slice(-4));
