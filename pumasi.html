@@ -211,8 +211,8 @@ textarea{min-height:96px;resize:vertical}
 <div class="toast" id="toast"></div>
 
 <script>
-const SEED_NAMES=["그랑뷰티","눈썹언니","더끌림","라니뷰티","루체아","반하연","브로우초이","앤뷰티","예뻐서그램","엘브라운","지니메이드","그언니네일","눈썹해봄","노아란"];
-const SEED_INSTA={"반하연":"banha.yeon","예뻐서그램":"yeppeoseogram","지니메이드":"jeanie_made.pmu"};
+const SEED_NAMES=["그랑뷰티","눈썹언니","더끌림","라니뷰티","루체아","반하연","브로우초이","앤뷰티","예뻐서그램","엘브라운","지니메이드","그언니뷰티","해봄뷰티","노아란"];
+const SEED_INSTA={"반하연":"banha.yeon","예뻐서그램":"yeppeoseogram","지니메이드":"jeanie_made.pmu","그랑뷰티":"grand_beauty_academy","노아란":"by.noaran","더끌림":"the_cclim__lash","해봄뷰티":"haebombeauty_pmu","그언니뷰티":"guunni_beauty","앤뷰티":"ann__beauty__","엘브라운":"el_brown___","라니뷰티":"lani.beauty_","눈썹언니":"noonssub_unni"};
 const state={mode:"loading",members:{},checks:{},todayChecks:{},settings:{missLimit:3},admin:false,user:null,tab:"today",search:"",month:null,editId:null,myId:localStorage.getItem("pumasi_my_id")||""};
 let FB=null, modalCb=null;
 
@@ -619,10 +619,10 @@ window.__PUMASI_FB_READY=function(fb){
   let settled=false;
   const failToDemo=()=>{
     if(settled)return;settled=true;
-    showBanner("<b>아직 서버 연결 전 미리보기예요.</b> 예시 인원으로 눌러보실 수 있지만 실제 체크 기록은 아니에요. 배포가 끝나면 이 안내가 사라지고 모두 같은 기록을 봐요.");
+    showBanner("<b>서버 연결이 안 돼서 미리보기로 열렸어요.</b> 실제 체크 기록이 아니니 새로고침해 주세요.");
     loadDemo();
   };
-  FB.onValue(FB.ref(FB.db,"pumasi_members"),s=>{settled=true;state.mode="firebase";state.members=s.val()||{};listenHistory();render();},failToDemo);
+  FB.onValue(FB.ref(FB.db,"pumasi_members"),s=>{settled=true;state.mode="firebase";state.members=s.val()||{};document.getElementById("banner").classList.remove("show");listenHistory();render();},failToDemo);
   FB.onValue(FB.ref(FB.db,"pumasi_today/"+todayStr()),s=>{state.todayChecks=s.val()||{};if(state.mode==="firebase")render();},()=>{});
   FB.onValue(FB.ref(FB.db,"pumasi_settings"),s=>{const v=s.val();if(v&&v.missLimit)state.settings=v;if(state.mode==="firebase")render();},()=>{});
   setTimeout(()=>{if(!settled)failToDemo();},7000);
@@ -631,12 +631,15 @@ if(location.protocol==="file:"||new URLSearchParams(location.search).get("previe
   showBanner("<b>미리보기예요.</b> 예시 인원 14명으로 눌러보실 수 있어요. 실제 체크 기록은 아니에요. 월별 참여에서 지난달을 눌러보면 빨간 경고가 보여요.");
   loadDemo();
 }
+if(location.protocol!=="file:"&&new URLSearchParams(location.search).get("preview")!=="1"){
+  showBanner("서버에 연결 중이에요. 잠시만 기다려 주세요.");
+}
 setTimeout(()=>{
   if(state.mode==="loading"){
-    showBanner("<b>미리보기예요.</b> 예시 인원 14명으로 눌러보실 수 있어요. 실제 체크 기록은 아니에요. 인원 관리는 미리보기 버튼으로 열어보세요.");
+    showBanner("<b>서버 연결이 안 돼서 미리보기로 열렸어요.</b> 실제 체크 기록이 아니니 새로고침해 주세요.");
     loadDemo();
   }
-},1200);
+},9000);
 render();
 let _shownDate=todayStr();
 setInterval(()=>{const d=todayStr();if(d!==_shownDate){_shownDate=d;state.month=d.slice(0,7);render();toast("새 날짜가 됐어요. 오늘 체크를 시작하세요");}},30000);
