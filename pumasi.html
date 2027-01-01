@@ -213,7 +213,7 @@ textarea{min-height:96px;resize:vertical}
 <script>
 const SEED_NAMES=["그랑뷰티","눈썹언니","더끌림","라니뷰티","루체아","반하연","브로우초이","앤뷰티","예뻐서그램","엘브라운","지니메이드","그언니뷰티","해봄뷰티","노아란"];
 const SEED_INSTA={"반하연":"banha.yeon","예뻐서그램":"yeppeoseogram","지니메이드":"jeanie_made.pmu","그랑뷰티":"grand_beauty_academy","노아란":"by.noaran","더끌림":"the_cclim__lash","해봄뷰티":"haebombeauty_pmu","그언니뷰티":"guunni_beauty","앤뷰티":"ann__beauty__","엘브라운":"el_brown___","라니뷰티":"lani.beauty_","눈썹언니":"noonssub_unni"};
-const state={mode:"loading",members:{},checks:{},todayChecks:{},settings:{missLimit:3},admin:false,user:null,tab:"today",search:"",month:null,editId:null,myId:""};
+const state={mode:"loading",members:{},checks:{},todayChecks:{},settings:{missLimit:3},posters:{},admin:false,user:null,tab:"today",search:"",month:null,editId:null,myId:""};
 let FB=null, modalCb=null;
 
 function kstParts(d){const p=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Seoul",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(d||new Date());const o={};p.forEach(x=>o[x.type]=x.value);return o;}
@@ -225,7 +225,9 @@ function fmtTime(ts){return new Intl.DateTimeFormat("ko-KR",{timeZone:"Asia/Seou
 function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 function uid(){return "m"+Date.now().toString(36)+Math.random().toString(36).slice(2,7);}
 function toast(msg){const t=document.getElementById("toast");t.textContent=msg;t.classList.add("show");clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove("show"),2600);}
-function ask(title,body,okText,cb){document.getElementById("modalTitle").textContent=title;document.getElementById("modalBody").textContent=body;const b=document.getElementById("modalOk");b.textContent=okText||"확인";modalCb=cb;document.getElementById("modal").classList.add("show");}
+function ask(title,body,okText,cb){document.getElementById("modalTitle").textContent=title;document.getElementById("modalBody").textContent=body;showAsk(okText,cb);}
+function askHtml(title,html,okText,cb){document.getElementById("modalTitle").textContent=title;document.getElementById("modalBody").innerHTML=html;showAsk(okText,cb);}
+function showAsk(okText,cb){const b=document.getElementById("modalOk");b.textContent=okText||"확인";modalCb=cb;document.getElementById("modal").classList.add("show");}
 function closeModal(){document.getElementById("modal").classList.remove("show");modalCb=null;}
 document.getElementById("modalOk").onclick=()=>{const cb=modalCb;closeModal();if(cb)cb();};
 document.getElementById("modal").addEventListener("click",e=>{if(e.target.id==="modal")closeModal();});
@@ -233,13 +235,26 @@ document.getElementById("modal").addEventListener("click",e=>{if(e.target.id==="
 function memberList(){return Object.keys(state.members).map(id=>Object.assign({id},state.members[id])).filter(m=>m.name);}
 function checkTs(id,date){if(date===todayStr()&&state.todayChecks[id])return state.todayChecks[id];const c=state.checks[id];return c?c[date]:null;}
 function daysInMonth(ym){const[y,m]=ym.split("-").map(Number);return new Date(Date.UTC(y,m,0)).getUTCDate();}
+function posterIds(date){return Object.keys(state.posters[date]||{});}
+function isPoster(id,date){return !!(state.posters[date]&&state.posters[date][id]);}
+function isSolePoster(id,date){const p=posterIds(date);return p.length===1&&p[0]===id;}
+function participated(id,date){return !!checkTs(id,date)||isSolePoster(id,date);}
+async function togglePoster(id){
+  const t=todayStr(),on=isPoster(id,t);
+  try{
+    if(state.mode==="demo"){state.posters[t]=state.posters[t]||{};if(on)delete state.posters[t][id];else state.posters[t][id]=Date.now();render();}
+    else if(on)await FB.remove(FB.ref(FB.db,"pumasi_posters/"+t+"/"+id));
+    else await FB.set(FB.ref(FB.db,"pumasi_posters/"+t+"/"+id),Date.now());
+    toast(on?"피드 표시를 취소했어요":"오늘 피드 올린 분으로 표시했어요");
+  }catch(e){toast("저장에 실패했어요. 새로고침해 주세요");}
+}
 function monthStats(member,ym){
   const today=todayStr(),dim=daysInMonth(ym);
   const joined=member.joinedAt||"0000-01-01";
   let elapsed=0,checked=0;const days=[];
   for(let d=1;d<=dim;d++){
     const ds=ym+"-"+String(d).padStart(2,"0");
-    const beforeJoin=ds<joined, future=ds>today, has=!!checkTs(member.id,ds);
+    const beforeJoin=ds<joined, future=ds>today, has=participated(member.id,ds);
     if(!beforeJoin&&!future){elapsed++;if(has)checked++;}
     days.push({d,ds,beforeJoin,future,has,isToday:ds===today});
   }
@@ -255,7 +270,7 @@ function render(){
   document.getElementById("ruleLimit").textContent=limit+"회";
   document.getElementById("stDangerLabel").textContent="경고 인원 (미참여 "+limit+"회+)";
   let done=0,danger=0;
-  members.forEach(m=>{if(checkTs(m.id,today))done++;if(monthStats(m,thisMonth()).danger)danger++;});
+  members.forEach(m=>{if(participated(m.id,today))done++;if(monthStats(m,thisMonth()).danger)danger++;});
   document.getElementById("stDone").textContent=done+" / "+members.length;
   document.getElementById("stWait").textContent=members.length-done;
   document.getElementById("stDanger").textContent=danger;
@@ -271,7 +286,9 @@ function render(){
 function filtered(members){const q=state.search.trim().toLowerCase();if(!q)return members;return members.filter(m=>m.name.toLowerCase().includes(q)||(m.insta||"").toLowerCase().includes(q));}
 function badges(m,today){
   const ts=checkTs(m.id,today),st=monthStats(m,thisMonth());let h="";
-  h+=ts?'<span class="badge green">오늘 완료 '+esc(fmtTime(ts))+'</span>':'<span class="badge amber">오늘 미체크</span>';
+  if(isPoster(m.id,today))h+='<span class="badge mine">오늘 피드 올림</span>';
+  if(!ts&&isSolePoster(m.id,today))h+='<span class="badge green">혼자 올린 날 · 자동 완료</span>';
+  else h+=ts?'<span class="badge green">오늘 완료 '+esc(fmtTime(ts))+'</span>':'<span class="badge amber">오늘 미체크</span>';
   if(state.admin&&st.danger)h+='<span class="badge red">경고</span>';
   else if(state.admin&&st.missed>0&&st.missed===(state.settings.missLimit||3)-1)h+='<span class="badge amber">주의 · 한 번 더 미참여하면 경고</span>';
   return h;
@@ -287,18 +304,20 @@ function renderToday(members,today){
   if(!list.length){box.innerHTML='<div class="empty">아직 인원이 없어요.</div>';return;}
   box.innerHTML=list.map(m=>{
     const ts=checkTs(m.id,today),st=monthStats(m,thisMonth());
-    const cls=(state.admin&&st.danger)?"danger":(ts?"done":"warn");
-    const btn=ts
+    const auto=!ts&&isSolePoster(m.id,today);
+    const cls=(state.admin&&st.danger)?"danger":((ts||auto)?"done":"warn");
+    const btn=auto?'<button class="btn" disabled>자동 완료 ✓</button>':ts
       ?'<button class="btn" disabled>체크 완료 ✓</button>'
       :'<button class="btn" onclick="event.stopPropagation();confirmCheck(\''+m.id+'\')">4종 완료 체크</button>';
     const cancel=(ts&&state.admin)?'<button class="btn plain small" style="margin-top:6px" onclick="event.stopPropagation();adminCancelToday(\''+m.id+'\')">체크 취소</button>':"";
+    const feedBtn='<button class="btn plain small" style="margin-top:6px" onclick="event.stopPropagation();togglePoster(\''+m.id+'\')">'+(isPoster(m.id,today)?"피드 올림 취소":"오늘 피드 올렸어요")+'</button>';
     const instaLine=m.insta
       ?'<div class="insta"><a href="https://www.instagram.com/'+encodeURIComponent(m.insta)+'/" target="_blank" rel="noopener" onclick="event.stopPropagation()">@'+esc(m.insta)+' · instagram.com/'+esc(m.insta)+'</a></div>'
       :'<div class="insta">인스타 아이디 미등록 · 인원 관리에서 입력해 주세요</div>';
     const nameHtml=m.insta?'<a href="https://www.instagram.com/'+encodeURIComponent(m.insta)+'/" target="_blank" rel="noopener" onclick="event.stopPropagation()">'+esc(m.name)+'</a>':esc(m.name);
     return '<div class="card tap '+cls+'" onclick="confirmCheck(\''+m.id+'\')"><div class="row"><div class="grow"><div class="name">'+nameHtml+'</div>'
       +instaLine
-      +'<div class="badges">'+badges(m,today)+'</div></div><div style="text-align:right">'+btn+cancel+'</div></div></div>';
+      +'<div class="badges">'+badges(m,today)+'</div></div><div style="text-align:right">'+btn+'<br>'+feedBtn+cancel+'</div></div></div>';
   }).join("");
 }
 function renderMonth(members){
@@ -345,6 +364,7 @@ function renderAdmin(members){
     const st=monthStats(m,thisMonth());
     return '<div class="card '+(st.danger?"danger":"")+'" style="margin-top:8px"><div class="row"><div class="grow"><div class="name" style="font-size:15.5px">'+esc(m.name)+'</div>'
       +'<div class="insta">'+(m.insta?"@"+esc(m.insta)+" · ":"")+'가입 '+(m.joinedAt?fmtDate(m.joinedAt):"-")+' · 이번 달 미참여 '+st.missed+'회</div></div>'
+      +'<button class="btn plain small" onclick="togglePoster(\''+m.id+'\')">'+(isPoster(m.id,todayStr())?"피드 표시 해제":"오늘 피드 표시")+'</button>'
       +'<button class="btn plain small" onclick="editMember(\''+m.id+'\')">수정</button>'
       +'<button class="btn dangerbtn small" onclick="deleteMember(\''+m.id+'\')">삭제</button></div></div>';
   }).join(""):'<div class="empty">아직 인원이 없어요.</div>';
@@ -385,7 +405,16 @@ function showBanner(html){const b=document.getElementById("banner");b.innerHTML=
 function confirmCheck(id){
   const m=state.members[id];if(!m)return;
   if(checkTs(id,todayStr())){toast(m.name+"님은 오늘 이미 체크했어요. 하루 한 번만 세어져요");return;}
-  ask(m.name+"님 체크할까요?","오늘 다른 분 피드에 좋댓저비 4종을 마쳤으면 확인을 눌러주세요. 체크는 하루에 한 번만 돼요.","4종 완료 체크",()=>doCheck(id,todayStr()));
+  const posters=posterIds(todayStr()).filter(pid=>pid!==id).map(pid=>state.members[pid]?state.members[pid].name:null).filter(Boolean);
+  if(posters.length){
+    const box='<div style="background:#fdf2f8;border:1px solid #f9a8d4;border-radius:14px;padding:12px 14px;margin:10px 0;text-align:left">'
+      +'<b>오늘 피드 올린 분</b>'
+      +posters.map((n,i)=>'<div style="margin-top:7px;font-size:16px"><b>'+(i+1)+'.</b> '+esc(n)+'님</div>').join("")
+      +'</div>';
+    askHtml(m.name+"님 체크할까요?",box+"이분들 피드에 좋아요·댓글·비행기·저장 4종을 모두 마쳤으면 확인을 눌러주세요. 체크는 하루에 한 번만 돼요.","4종 완료 체크",()=>doCheck(id,todayStr()));
+  }else{
+    ask(m.name+"님 체크할까요?","아직 오늘 피드 올린 분이 없어요. 피드가 올라오면 4종을 마친 뒤 체크해 주세요. 체크는 하루에 한 번만 돼요.","4종 완료 체크",()=>doCheck(id,todayStr()));
+  }
 }
 async function doCheck(id,date){
   const m=state.members[id];if(!m)return;
@@ -621,6 +650,7 @@ window.__PUMASI_FB_READY=function(fb){
     loadDemo();
   };
   FB.onValue(FB.ref(FB.db,"pumasi_members"),s=>{settled=true;state.mode="firebase";state.members=s.val()||{};document.getElementById("banner").classList.remove("show");listenHistory();render();},failToDemo);
+  FB.onValue(FB.ref(FB.db,"pumasi_posters"),s=>{state.posters=s.val()||{};if(state.mode==="firebase")render();},()=>{});
   FB.onValue(FB.ref(FB.db,"pumasi_today/"+todayStr()),s=>{state.todayChecks=s.val()||{};if(state.mode==="firebase")render();},()=>{});
   FB.onValue(FB.ref(FB.db,"pumasi_settings"),s=>{const v=s.val();if(v&&v.missLimit)state.settings=v;if(state.mode==="firebase")render();},()=>{});
   setTimeout(()=>{if(!settled)failToDemo();},7000);
