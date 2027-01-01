@@ -470,7 +470,7 @@ function deleteMember(id){
   ask(m.name+"님을 삭제할까요?","인원 목록에서 빠지고 체크 기록도 같이 지워져요. 내보내기할 때 쓰는 기능이에요.","삭제하기",async()=>{
     try{
       if(state.mode==="demo"){delete state.members[id];delete state.checks[id];delete state.todayChecks[id];saveDemo();}
-      else{await FB.remove(FB.ref(FB.db,"pumasi_members/"+id));await FB.remove(FB.ref(FB.db,"pumasi_checks/"+id));await FB.remove(FB.ref(FB.db,"pumasi_today/"+todayStr()+"/"+id));}
+      else{await FB.remove(FB.ref(FB.db,"pumasi_members/"+id));await FB.remove(FB.ref(FB.db,"pumasi_today/"+todayStr()+"/"+id));for(const d of Object.keys(state.checks[id]||{})){try{await FB.remove(FB.ref(FB.db,"pumasi_checks/"+id+"/"+d));}catch(e){}}try{await FB.remove(FB.ref(FB.db,"pumasi_checks/"+id));}catch(e){}}
       toast(m.name+"님을 삭제했어요");render();
     }catch(e){toast("삭제에 실패했어요");}
   });
