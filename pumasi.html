@@ -213,7 +213,7 @@ textarea{min-height:96px;resize:vertical}
 <script>
 const SEED_NAMES=["그랑뷰티","눈썹언니","더끌림","라니뷰티","루체아","반하연","브로우초이","앤뷰티","예뻐서그램","엘브라운","지니메이드","그언니뷰티","해봄뷰티","노아란"];
 const SEED_INSTA={"반하연":"banha.yeon","예뻐서그램":"yeppeoseogram","지니메이드":"jeanie_made.pmu","그랑뷰티":"grand_beauty_academy","노아란":"by.noaran","더끌림":"the_cclim__lash","해봄뷰티":"haebombeauty_pmu","그언니뷰티":"guunni_beauty","앤뷰티":"ann__beauty__","엘브라운":"el_brown___","라니뷰티":"lani.beauty_","눈썹언니":"noonssub_unni"};
-const state={mode:"loading",members:{},checks:{},todayChecks:{},settings:{missLimit:3},admin:false,user:null,tab:"today",search:"",month:null,editId:null,myId:localStorage.getItem("pumasi_my_id")||""};
+const state={mode:"loading",members:{},checks:{},todayChecks:{},settings:{missLimit:3},admin:false,user:null,tab:"today",search:"",month:null,editId:null,myId:""};
 let FB=null, modalCb=null;
 
 function kstParts(d){const p=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Seoul",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(d||new Date());const o={};p.forEach(x=>o[x.type]=x.value);return o;}
@@ -271,7 +271,6 @@ function render(){
 function filtered(members){const q=state.search.trim().toLowerCase();if(!q)return members;return members.filter(m=>m.name.toLowerCase().includes(q)||(m.insta||"").toLowerCase().includes(q));}
 function badges(m,today){
   const ts=checkTs(m.id,today),st=monthStats(m,thisMonth());let h="";
-  if(m.id===state.myId)h+='<span class="badge mine">내 이름</span>';
   h+=ts?'<span class="badge green">오늘 완료 '+esc(fmtTime(ts))+'</span>':'<span class="badge amber">오늘 미체크</span>';
   if(state.admin&&st.danger)h+='<span class="badge red">경고</span>';
   else if(state.admin&&st.missed>0&&st.missed===(state.settings.missLimit||3)-1)h+='<span class="badge amber">주의 · 한 번 더 미참여하면 경고</span>';
@@ -282,7 +281,7 @@ function renderToday(members,today){
   if(state.mode==="loading"){box.innerHTML='<div class="empty">불러오는 중이에요…</div>';return;}
   if(!members.length){box.innerHTML='<div class="empty">아직 인원이 없어요.<br>인원 관리에서 추가해 주세요.</div>';return;}
   const list=members.slice().sort((a,b)=>{
-    const rank=m=>m.id===state.myId?-1:0;
+    const rank=m=>0;
     return rank(a)-rank(b)||a.name.localeCompare(b.name,"ko");
   });
   if(!list.length){box.innerHTML='<div class="empty">아직 인원이 없어요.</div>';return;}
@@ -394,7 +393,6 @@ async function doCheck(id,date){
   try{
     if(state.mode==="demo"){state.checks[id]=state.checks[id]||{};state.checks[id][date]=Date.now();if(date===todayStr())state.todayChecks[id]=state.checks[id][date];saveDemo();}
     else{const ts=Date.now();await FB.set(FB.ref(FB.db,"pumasi_today/"+date+"/"+id),ts);await FB.set(FB.ref(FB.db,"pumasi_checks/"+id+"/"+date),ts);state.todayChecks[id]=ts;}
-    state.myId=id;localStorage.setItem("pumasi_my_id",id);
     toast(m.name+"님 오늘 체크 완료 ✓");render();
   }catch(e){toast("이미 체크됐거나 저장에 실패했어요. 화면을 새로고침해 주세요");}
 }
@@ -640,6 +638,7 @@ setTimeout(()=>{
     loadDemo();
   }
 },9000);
+try{localStorage.removeItem("pumasi_my_id");}catch(e){}
 render();
 let _shownDate=todayStr();
 setInterval(()=>{const d=todayStr();if(d!==_shownDate){_shownDate=d;state.month=d.slice(0,7);render();toast("새 날짜가 됐어요. 오늘 체크를 시작하세요");}},30000);
