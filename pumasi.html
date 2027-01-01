@@ -239,6 +239,10 @@ function feedMarkOpen(){
   const h=Number(new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Seoul",hour:"2-digit",hour12:false}).format(new Date()))%24;
   return h>=6&&h<21;
 }
+function myChecks(){try{return JSON.parse(localStorage.getItem("pumasi_mychecks")||"{}");}catch(e){return {};}}
+function markMyCheck(id,date){const o=myChecks();o[date]=o[date]||[];if(!o[date].includes(id))o[date].push(id);localStorage.setItem("pumasi_mychecks",JSON.stringify(o));}
+function unmarkMyCheck(id,date){const o=myChecks();if(o[date])o[date]=o[date].filter(x=>x!==id);localStorage.setItem("pumasi_mychecks",JSON.stringify(o));}
+function isMyCheck(id,date){return (myChecks()[date]||[]).includes(id);}
 function posterIds(date){return Object.keys(state.posters[date]||{});}
 function isPoster(id,date){return !!(state.posters[date]&&state.posters[date][id]);}
 function isSolePoster(id,date){const p=posterIds(date);return p.length===1&&p[0]===id;}
@@ -314,7 +318,7 @@ function renderToday(members,today){
     const btn=auto?'<button class="btn" disabled>자동 완료 ✓</button>':ts
       ?'<button class="btn" disabled>체크 완료 ✓</button>'
       :'<button class="btn" onclick="event.stopPropagation();confirmCheck(\''+m.id+'\')">4종 완료 체크</button>';
-    const cancel=(ts&&state.admin)?'<button class="btn plain small" style="margin-top:6px" onclick="event.stopPropagation();adminCancelToday(\''+m.id+'\')">체크 취소</button>':"";
+    const cancel=(ts&&(state.admin||isMyCheck(m.id,today)))?'<button class="btn plain small" style="margin-top:6px" onclick="event.stopPropagation();adminCancelToday(\''+m.id+'\')">체크 취소</button>':"";
     const feedBtn=feedMarkOpen()
       ?'<button class="btn plain small" style="margin-top:6px" onclick="event.stopPropagation();togglePoster(\''+m.id+'\')">'+(isPoster(m.id,today)?"피드 올림 취소":"오늘 피드 올렸어요")+'</button>'
       :'';
@@ -429,7 +433,7 @@ async function doCheck(id,date){
   try{
     if(state.mode==="demo"){state.checks[id]=state.checks[id]||{};state.checks[id][date]=Date.now();if(date===todayStr())state.todayChecks[id]=state.checks[id][date];saveDemo();}
     else{const ts=Date.now();await FB.set(FB.ref(FB.db,"pumasi_today/"+date+"/"+id),ts);await FB.set(FB.ref(FB.db,"pumasi_checks/"+id+"/"+date),ts);state.todayChecks[id]=ts;}
-    toast(m.name+"님 오늘 체크 완료 ✓");render();
+    markMyCheck(id,date);toast(m.name+"님 오늘 체크 완료 ✓");render();
   }catch(e){toast("이미 체크됐거나 저장에 실패했어요. 화면을 새로고침해 주세요");}
 }
 function adminCancelToday(id){
@@ -438,7 +442,7 @@ function adminCancelToday(id){
     try{
       if(state.mode==="demo"){delete state.checks[id][todayStr()];delete state.todayChecks[id];saveDemo();}
       else{await FB.remove(FB.ref(FB.db,"pumasi_today/"+todayStr()+"/"+id));await FB.remove(FB.ref(FB.db,"pumasi_checks/"+id+"/"+todayStr()));delete state.todayChecks[id];}
-      toast("체크를 취소했어요");render();
+      unmarkMyCheck(id,todayStr());toast("체크를 취소했어요");render();
     }catch(e){toast("취소에 실패했어요");}
   });
 }
