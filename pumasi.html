@@ -569,7 +569,7 @@ async function copyText(text,msg){
   catch(e){const ta=document.createElement("textarea");ta.value=text;document.body.appendChild(ta);ta.select();document.execCommand("copy");ta.remove();toast(msg);}
 }
 function copyUnchecked(){
-  const today=todayStr(),list=memberList().filter(m=>!checkTs(m.id,today));
+  const today=todayStr(),list=memberList().filter(m=>!participated(m.id,today));
   if(!list.length){toast("오늘 전원 체크 완료예요 🎉");return;}
   copyText("✰ 오늘 품앗이 미체크 ("+fmtDate(today)+")\n"+list.map(m=>"· "+m.name).join("\n")+"\n밤 12시 전까지 4종 후 체크 부탁드려요♡","미체크 명단을 복사했어요");
 }
