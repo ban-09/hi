@@ -235,11 +235,16 @@ document.getElementById("modal").addEventListener("click",e=>{if(e.target.id==="
 function memberList(){return Object.keys(state.members).map(id=>Object.assign({id},state.members[id])).filter(m=>m.name);}
 function checkTs(id,date){if(date===todayStr()&&state.todayChecks[id])return state.todayChecks[id];const c=state.checks[id];return c?c[date]:null;}
 function daysInMonth(ym){const[y,m]=ym.split("-").map(Number);return new Date(Date.UTC(y,m,0)).getUTCDate();}
+function feedMarkOpen(){
+  const h=Number(new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Seoul",hour:"2-digit",hour12:false}).format(new Date()))%24;
+  return h>=6&&h<21;
+}
 function posterIds(date){return Object.keys(state.posters[date]||{});}
 function isPoster(id,date){return !!(state.posters[date]&&state.posters[date][id]);}
 function isSolePoster(id,date){const p=posterIds(date);return p.length===1&&p[0]===id;}
 function participated(id,date){return !!checkTs(id,date)||isSolePoster(id,date);}
 async function togglePoster(id){
+  if(!state.admin&&!feedMarkOpen()){toast("피드 표시는 저녁 9시에 마감돼요. 새벽 6시에 다시 열려요");return;}
   const t=todayStr(),on=isPoster(id,t);
   try{
     if(state.mode==="demo"){state.posters[t]=state.posters[t]||{};if(on)delete state.posters[t][id];else state.posters[t][id]=Date.now();render();}
@@ -310,7 +315,9 @@ function renderToday(members,today){
       ?'<button class="btn" disabled>체크 완료 ✓</button>'
       :'<button class="btn" onclick="event.stopPropagation();confirmCheck(\''+m.id+'\')">4종 완료 체크</button>';
     const cancel=(ts&&state.admin)?'<button class="btn plain small" style="margin-top:6px" onclick="event.stopPropagation();adminCancelToday(\''+m.id+'\')">체크 취소</button>':"";
-    const feedBtn='<button class="btn plain small" style="margin-top:6px" onclick="event.stopPropagation();togglePoster(\''+m.id+'\')">'+(isPoster(m.id,today)?"피드 올림 취소":"오늘 피드 올렸어요")+'</button>';
+    const feedBtn=feedMarkOpen()
+      ?'<button class="btn plain small" style="margin-top:6px" onclick="event.stopPropagation();togglePoster(\''+m.id+'\')">'+(isPoster(m.id,today)?"피드 올림 취소":"오늘 피드 올렸어요")+'</button>'
+      :'<button class="btn plain small" style="margin-top:6px" disabled>피드 표시 마감 · 새벽 6시 오픈</button>';
     const instaLine=m.insta
       ?'<div class="insta"><a href="https://www.instagram.com/'+encodeURIComponent(m.insta)+'/" target="_blank" rel="noopener" onclick="event.stopPropagation()">@'+esc(m.insta)+' · instagram.com/'+esc(m.insta)+'</a></div>'
       :'<div class="insta">인스타 아이디 미등록 · 인원 관리에서 입력해 주세요</div>';
@@ -671,7 +678,8 @@ setTimeout(()=>{
 try{localStorage.removeItem("pumasi_my_id");}catch(e){}
 render();
 let _shownDate=todayStr();
-setInterval(()=>{const d=todayStr();if(d!==_shownDate){_shownDate=d;state.month=d.slice(0,7);render();toast("새 날짜가 됐어요. 오늘 체크를 시작하세요");}},30000);
+let _feedOpen=feedMarkOpen();
+setInterval(()=>{const d=todayStr();if(d!==_shownDate){_shownDate=d;state.month=d.slice(0,7);render();toast("새 날짜가 됐어요. 오늘 체크를 시작하세요");}const fo=feedMarkOpen();if(fo!==_feedOpen){_feedOpen=fo;render();}},30000);
 </script>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
