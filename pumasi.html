@@ -317,14 +317,14 @@ function renderToday(members,today){
     const cancel=(ts&&state.admin)?'<button class="btn plain small" style="margin-top:6px" onclick="event.stopPropagation();adminCancelToday(\''+m.id+'\')">체크 취소</button>':"";
     const feedBtn=feedMarkOpen()
       ?'<button class="btn plain small" style="margin-top:6px" onclick="event.stopPropagation();togglePoster(\''+m.id+'\')">'+(isPoster(m.id,today)?"피드 올림 취소":"오늘 피드 올렸어요")+'</button>'
-      :'<button class="btn plain small" style="margin-top:6px" disabled>피드 표시 마감 · 새벽 6시 오픈</button>';
+      :'';
     const instaLine=m.insta
       ?'<div class="insta"><a href="https://www.instagram.com/'+encodeURIComponent(m.insta)+'/" target="_blank" rel="noopener" onclick="event.stopPropagation()">@'+esc(m.insta)+' · instagram.com/'+esc(m.insta)+'</a></div>'
       :'<div class="insta">인스타 아이디 미등록 · 인원 관리에서 입력해 주세요</div>';
     const nameHtml=m.insta?'<a href="https://www.instagram.com/'+encodeURIComponent(m.insta)+'/" target="_blank" rel="noopener" onclick="event.stopPropagation()">'+esc(m.name)+'</a>':esc(m.name);
     return '<div class="card tap '+cls+'" onclick="confirmCheck(\''+m.id+'\')"><div class="row"><div class="grow"><div class="name">'+nameHtml+'</div>'
       +instaLine
-      +'<div class="badges">'+badges(m,today)+'</div></div><div style="text-align:right">'+btn+'<br>'+feedBtn+cancel+'</div></div></div>';
+      +'<div class="badges">'+badges(m,today)+'</div></div><div style="text-align:right">'+btn+(feedBtn?'<br>'+feedBtn:'')+(cancel?'<br>'+cancel:'')+'</div></div></div>';
   }).join("");
 }
 function renderMonth(members){
